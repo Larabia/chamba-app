@@ -1,0 +1,388 @@
+(() => {
+  const STORAGE_RECORDS = "repartos.records.v1";
+  const STORAGE_RATES = "repartos.rates.v1";
+
+  const DEFAULT_RATES = {
+    effectiveDate: "2026-08-01",
+    brackets: [
+      { min: 0, max: 50, amount: 131100 },
+      { min: 51, max: 100, amount: 150760 },
+      { min: 101, max: 150, amount: 170430 },
+      { min: 151, max: 200, amount: 203100 },
+      { min: 201, max: 251, amount: 222780 }
+    ]
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+  let records = loadJSON(STORAGE_RECORDS, []);
+  let rates = loadJSON(STORAGE_RATES, DEFAULT_RATES);
+  let deferredInstallPrompt = null;
+
+  function loadJSON(key, fallback) {
+    try {
+      const value = localStorage.getItem(key);
+      return value ? JSON.parse(value) : structuredClone(fallback);
+    } catch {
+      return structuredClone(fallback);
+    }
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_RECORDS, JSON.stringify(records));
+  }
+
+  function saveRates() {
+    localStorage.setItem(STORAGE_RATES, JSON.stringify(rates));
+  }
+
+  function parseDate(value) {
+    const [y,m,d] = value.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d));
+  }
+
+  function isoDate(date) {
+    return [
+      date.getUTCFullYear(),
+      String(date.getUTCMonth() + 1).padStart(2, "0"),
+      String(date.getUTCDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  function fmtDate(value) {
+    return new Intl.DateTimeFormat("es-AR", {
+      timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric"
+    }).format(parseDate(value));
+  }
+
+  function fmtMoney(value) {
+    return new Intl.NumberFormat("es-AR", {
+      style: "currency", currency: "ARS", maximumFractionDigits: 0
+    }).format(value);
+  }
+
+  function monthName(monthIndex) {
+    return new Intl.DateTimeFormat("es-AR", { month: "long", timeZone: "UTC" })
+      .format(new Date(Date.UTC(2026, monthIndex, 1)));
+  }
+
+  function getBracket(km) {
+    return rates.brackets.find(b => km >= b.min && km <= b.max) || null;
+  }
+
+  function getPaymentInfo(workDate) {
+    const d = parseDate(workDate);
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth();
+    const day = d.getUTCDate();
+
+    if (day <= 15) {
+      return {
+        key: `${y}-${String(m + 1).padStart(2, "0")}-H1`,
+        workLabel: `1 al 15 de ${monthName(m)} de ${y}`,
+        payLabel: `20 al 25 de ${monthName(m)} de ${y}`,
+        sortDate: `${y}-${String(m + 1).padStart(2, "0")}-20`
+      };
+    }
+
+    const next = new Date(Date.UTC(y, m + 1, 1));
+    return {
+      key: `${y}-${String(m + 1).padStart(2, "0")}-H2`,
+      workLabel: `16 al ${new Date(Date.UTC(y, m + 1, 0)).getUTCDate()} de ${monthName(m)} de ${y}`,
+      payLabel: `1 al 5 de ${monthName(next.getUTCMonth())} de ${next.getUTCFullYear()}`,
+      sortDate: isoDate(next)
+    };
+  }
+
+  function groups() {
+    const map = new Map();
+    for (const record of records) {
+      const info = getPaymentInfo(record.date);
+      if (!map.has(info.key)) map.set(info.key, { ...info, records: [] });
+      map.get(info.key).records.push(record);
+    }
+    return [...map.values()]
+      .map(g => ({
+        ...g,
+        records: g.records.sort((a,b) => a.date.localeCompare(b.date)),
+        total: g.records.reduce((s,r) => s + r.amount, 0),
+        km: g.records.reduce((s,r) => s + r.km, 0)
+      }))
+      .sort((a,b) => a.sortDate.localeCompare(b.sortDate));
+  }
+
+  function findNextPaymentGroup() {
+    const gs = groups();
+    if (!gs.length) return null;
+
+    const today = new Date();
+    const todayIso = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0")
+    ].join("-");
+
+    return gs.find(g => g.sortDate >= todayIso) || gs[gs.length - 1];
+  }
+
+  function renderDashboard() {
+    const group = findNextPaymentGroup();
+    const list = $("#currentRows");
+    list.innerHTML = "";
+
+    if (!group) {
+      $("#nextPaymentWindow").textContent = "Sin días cargados";
+      $("#nextPaymentPeriod").textContent = "";
+      $("#nextPaymentAmount").textContent = fmtMoney(0);
+      $("#daysCount").textContent = "0";
+      $("#kmCount").textContent = "0";
+      list.innerHTML = '<div class="empty">Todavía no hay días cargados.</div>';
+      return;
+    }
+
+    $("#nextPaymentWindow").textContent = group.payLabel;
+    $("#nextPaymentPeriod").textContent = `Trabajo: ${group.workLabel}`;
+    $("#nextPaymentAmount").textContent = fmtMoney(group.total);
+    $("#daysCount").textContent = String(group.records.length);
+    $("#kmCount").textContent = String(group.km);
+
+    for (const record of group.records) {
+      list.appendChild(buildRecordRow(record));
+    }
+  }
+
+  function buildRecordRow(record) {
+    const node = $("#recordTemplate").content.firstElementChild.cloneNode(true);
+    node.dataset.id = record.id;
+    node.querySelector(".record-date").textContent = fmtDate(record.date);
+    node.querySelector(".record-km").textContent = `${record.km} km`;
+    node.querySelector(".record-amount").textContent = fmtMoney(record.amount);
+
+    node.querySelector(".edit-btn").addEventListener("click", () => startEdit(record.id));
+    node.querySelector(".delete-btn").addEventListener("click", () => {
+      if (confirm(`¿Borrar el registro del ${fmtDate(record.date)}?`)) {
+        records = records.filter(r => r.id !== record.id);
+        saveState();
+        renderAll();
+      }
+    });
+    return node;
+  }
+
+  function renderHistory() {
+    const container = $("#historyList");
+    container.innerHTML = "";
+    const gs = groups().sort((a,b) => b.sortDate.localeCompare(a.sortDate));
+
+    if (!gs.length) {
+      container.innerHTML = '<div class="empty">El historial aparecerá cuando cargues días trabajados.</div>';
+      return;
+    }
+
+    for (const g of gs) {
+      const details = document.createElement("details");
+      details.className = "history-card";
+      const rows = g.records.map(r => `
+        <div class="record-row">
+          <div><strong>${fmtDate(r.date)}</strong><p class="muted">${r.km} km</p></div>
+          <strong>${fmtMoney(r.amount)}</strong>
+        </div>
+      `).join("");
+
+      details.innerHTML = `
+        <summary>
+          <div>
+            <h3>${g.payLabel}</h3>
+            <p class="small muted">Trabajo: ${g.workLabel}</p>
+          </div>
+          <div class="history-total">${fmtMoney(g.total)}</div>
+        </summary>
+        <div class="history-meta">
+          <span>${g.records.length} días</span>
+          <span>${g.km} km</span>
+        </div>
+        <div class="history-details">${rows}</div>
+      `;
+      container.appendChild(details);
+    }
+  }
+
+  function renderRatesEditor() {
+    $("#ratesEffectiveDate").value = rates.effectiveDate;
+    const editor = $("#ratesEditor");
+    editor.innerHTML = "";
+
+    rates.brackets.forEach((b, index) => {
+      const row = document.createElement("div");
+      row.className = "rate-row";
+      row.innerHTML = `
+        <label>Rango de km
+          <input value="${b.min}-${b.max}" disabled />
+        </label>
+        <label>Importe
+          <input data-rate-index="${index}" type="number" min="0" step="1" value="${b.amount}" />
+        </label>
+      `;
+      editor.appendChild(row);
+    });
+  }
+
+  function updatePreview() {
+    const km = Number($("#workKm").value);
+    const preview = $("#ratePreview");
+
+    if ($("#workKm").value === "") {
+      preview.textContent = "Ingresá los kilómetros para ver cuánto corresponde.";
+      return;
+    }
+
+    if (!Number.isFinite(km) || km < 0) {
+      preview.textContent = "Ingresá una cantidad válida de kilómetros.";
+      return;
+    }
+
+    const bracket = getBracket(km);
+    if (!bracket) {
+      preview.textContent = `No hay una tarifa configurada para ${km} km.`;
+      return;
+    }
+
+    preview.textContent = `${km} km → ${fmtMoney(bracket.amount)}`;
+  }
+
+  function resetForm() {
+    $("#workForm").reset();
+    $("#editId").value = "";
+    $("#saveBtn").textContent = "Guardar día";
+    $("#cancelEditBtn").classList.add("hidden");
+    $("#workDate").value = todayLocalISO();
+    $("#formMessage").textContent = "";
+    updatePreview();
+  }
+
+  function startEdit(id) {
+    const record = records.find(r => r.id === id);
+    if (!record) return;
+
+    $("#editId").value = record.id;
+    $("#workDate").value = record.date;
+    $("#workKm").value = record.km;
+    $("#saveBtn").textContent = "Guardar cambios";
+    $("#cancelEditBtn").classList.remove("hidden");
+    updatePreview();
+    showTab("inicio");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function todayLocalISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  }
+
+  function renderAll() {
+    renderDashboard();
+    renderHistory();
+    renderRatesEditor();
+  }
+
+  function showTab(name) {
+    $$(".tab").forEach(btn => btn.classList.toggle("active", btn.dataset.tab === name));
+    $$(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === `tab-${name}`));
+  }
+
+  $$(".tab").forEach(btn => btn.addEventListener("click", () => showTab(btn.dataset.tab)));
+
+  $("#workKm").addEventListener("input", updatePreview);
+  $("#cancelEditBtn").addEventListener("click", resetForm);
+
+  $("#workForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = $("#editId").value;
+    const date = $("#workDate").value;
+    const km = Number($("#workKm").value);
+    const bracket = getBracket(km);
+
+    if (!date || !Number.isFinite(km) || km < 0 || !bracket) {
+      $("#formMessage").textContent = "Revisá la fecha y los kilómetros. No hay una tarifa válida para ese valor.";
+      return;
+    }
+
+    if (id) {
+      const existing = records.find(r => r.id === id);
+      if (existing) {
+        existing.date = date;
+        existing.km = km;
+        existing.amount = bracket.amount;
+      }
+      $("#formMessage").textContent = "Cambios guardados.";
+    } else {
+      records.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+        date,
+        km,
+        amount: bracket.amount
+      });
+      $("#formMessage").textContent = "Día guardado.";
+    }
+
+    saveState();
+    renderDashboard();
+    renderHistory();
+
+    const msg = $("#formMessage").textContent;
+    resetForm();
+    $("#formMessage").textContent = msg;
+  });
+
+  $("#saveRatesBtn").addEventListener("click", () => {
+    const effectiveDate = $("#ratesEffectiveDate").value;
+    const inputs = $$("[data-rate-index]");
+    const newBrackets = rates.brackets.map((b, index) => {
+      const amount = Number(inputs[index].value);
+      return { ...b, amount };
+    });
+
+    if (!effectiveDate || newBrackets.some(b => !Number.isFinite(b.amount) || b.amount < 0)) {
+      $("#ratesMessage").textContent = "Revisá la fecha y los importes.";
+      return;
+    }
+
+    rates = { effectiveDate, brackets: newBrackets };
+    saveRates();
+    $("#ratesMessage").textContent = "Tarifas guardadas.";
+
+    // Recalcula todos los registros usando la tabla actual.
+    records = records.map(r => {
+      const b = getBracket(r.km);
+      return b ? { ...r, amount: b.amount } : r;
+    });
+    saveState();
+    renderDashboard();
+    renderHistory();
+  });
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    $("#installBtn").classList.remove("hidden");
+  });
+
+  $("#installBtn").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $("#installBtn").classList.add("hidden");
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+    });
+  }
+
+  $("#workDate").value = todayLocalISO();
+  renderAll();
+  updatePreview();
+})();
