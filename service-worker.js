@@ -1,4 +1,4 @@
-const CACHE = "control-repartos-v1";
+const CACHE = "chamba-app-v4";
 const ASSETS = [
   "./",
   "./index.html",
