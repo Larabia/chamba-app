@@ -1,4 +1,4 @@
-const CACHE = "chamba-app-v4";
+const CACHE = "chamba-app-v5";
 const ASSETS = [
   "./",
   "./index.html",

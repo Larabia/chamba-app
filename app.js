@@ -291,8 +291,19 @@
       details.className = "history-card";
       const rows = g.records.map(r => `
         <div class="record-row">
-          <div><strong>${fmtDate(r.date)}</strong><p class="muted">${r.km} km</p></div>
-          <strong>${fmtMoney(r.amount)}</strong>
+          <div>
+            <strong>${fmtDate(r.date)}</strong>
+            <p class="muted">${r.km} km</p>
+          </div>
+          <div class="record-actions">
+            <strong>${fmtMoney(r.amount)}</strong>
+            <button
+              class="icon-btn danger history-delete-btn"
+              type="button"
+              data-record-id="${r.id}"
+              aria-label="Borrar registro del ${fmtDate(r.date)}"
+            >Borrar</button>
+          </div>
         </div>
       `).join("");
 
@@ -401,6 +412,21 @@
 
   $("#workKm").addEventListener("input", updatePreview);
   $("#cancelEditBtn").addEventListener("click", resetForm);
+
+  $("#historyList").addEventListener("click", (event) => {
+    const button = event.target.closest(".history-delete-btn");
+    if (!button) return;
+
+    const id = button.dataset.recordId;
+    const record = records.find(r => r.id === id);
+    if (!record) return;
+
+    if (confirm(`¿Borrar el registro del ${fmtDate(record.date)}?`)) {
+      records = records.filter(r => r.id !== id);
+      saveState();
+      renderAll();
+    }
+  });
 
   $("#workForm").addEventListener("submit", (e) => {
     e.preventDefault();
