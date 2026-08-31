@@ -1,12 +1,12 @@
 {
-  "name": "Control de Repartos",
-  "short_name": "Repartos",
+  "name": "Chamba App",
+  "short_name": "Chamba",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f7fa",
   "theme_color": "#17324d",
-  "description": "Control de kilómetros, días trabajados y cobros quincenales.",
+  "description": "Chamba App: control de kilómetros, días trabajados y cobros quincenales.",
   "icons": [
     {
       "src": "./icons/icon-192.png",

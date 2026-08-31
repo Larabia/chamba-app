@@ -174,3 +174,25 @@ input:focus,button:focus-visible{outline:3px solid rgba(36,77,115,.25);outline-o
   .record-actions{width:100%;justify-content:flex-start}
   .rate-row{grid-template-columns:1fr}
 }
+
+
+.celebration{
+  margin-bottom:16px;
+  padding:15px 16px;
+  border-radius:16px;
+  border:1px solid #e4d47a;
+  background:#fff9d9;
+  color:#3a3420;
+  font-weight:800;
+  line-height:1.45;
+}
+.celebration-pop{
+  animation:celebrationPop .35s ease-out;
+}
+@keyframes celebrationPop{
+  from{opacity:0;transform:translateY(-6px) scale(.98)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@media (prefers-reduced-motion: reduce){
+  .celebration-pop{animation:none}
+}

@@ -1,4 +1,4 @@
-# Control de Repartos
+# Chamba App
 
 Aplicación web/PWA simple para registrar días trabajados, kilómetros y calcular cobros quincenales.
 
@@ -38,3 +38,16 @@ Abrir la URL → botón **Compartir** → **Agregar a pantalla de inicio**.
 ## Persistencia
 
 Los datos se guardan en `localStorage` del navegador. No hay backend ni cuenta de usuario.
+
+## Detalles divertidos
+
+Al guardar un día, Chamba App muestra mensajes aleatorios de aliento y citas estoicas breves.
+También tiene mensajes especiales para jornadas de más de 200 km, rachas de días y hitos de $500.000 / $1.000.000 por quincena.
+
+> Nota: las citas clásicas pueden variar levemente según la traducción al español.
+
+
+### Premio secreto
+
+Existe un mensaje ultra raro con aproximadamente 1% de probabilidad al guardar un día:
+“🏆 Premio desbloqueado: hoy te ganaste sexo anal, máquina.”

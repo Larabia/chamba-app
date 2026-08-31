@@ -20,6 +20,112 @@
   let rates = loadJSON(STORAGE_RATES, DEFAULT_RATES);
   let deferredInstallPrompt = null;
 
+  let lastMessage = "";
+
+  const CHAMBA_MESSAGES = [
+    "💪 Bien ahí, máquina. Otro día adentro.",
+    "🔥 Sumando kilómetros, maravilla.",
+    "🚚 Jornada cumplida, máquina.",
+    "💰 Otro poquito más para la quincena.",
+    "📦 Paquetes entregados. Chamba registrada.",
+    "😎 Qué nivel, maravilla.",
+    "🫡 Cumpliste con la misión de hoy, máquina.",
+    "🔥 Un día más haciendo que pase.",
+    "💸 Eso también suma, máquina.",
+    "🚗 Kilómetros hechos. Ahora a descansar, maravilla.",
+    "❤️ Orgullosa de vos, maravilla.",
+    "🫶 Todo esfuerzo suma, máquina.",
+    "❤️ Una jornada menos para llegar a lo que queremos.",
+    "😘 Bien ahí, mi maravilla."
+  ];
+
+  // Citas clásicas breves. La redacción puede variar según la traducción.
+  const STOIC_MESSAGES = [
+    "🏛️ Marco Aurelio: “Tienes poder sobre tu mente, no sobre los acontecimientos externos.”",
+    "🏛️ Marco Aurelio: “La mejor venganza es no ser como quien causó el daño.”",
+    "🏛️ Marco Aurelio: “El alma se tiñe del color de sus pensamientos.”",
+    "🏛️ Epicteto: “No son las cosas las que nos perturban, sino nuestros juicios sobre ellas.”",
+    "🏛️ Epicteto: “Primero dite a ti mismo quién quieres ser; luego haz lo que tengas que hacer.”",
+    "🏛️ Epicteto: “Ningún hombre es libre si no es dueño de sí mismo.”",
+    "🏛️ Séneca: “No es que tengamos poco tiempo, sino que perdemos mucho.”",
+    "🏛️ Séneca: “Sufrimos más a menudo en la imaginación que en la realidad.”",
+    "🏛️ Séneca: “La suerte es lo que sucede cuando la preparación encuentra la oportunidad.”"
+  ];
+
+  const SPECIAL_REWARD_MESSAGE =
+    "🏆 Premio desbloqueado: hoy te ganaste sexo anal, máquina.";
+
+
+  function randomFrom(list) {
+    if (!list.length) return "";
+    let candidates = list.filter(item => item !== lastMessage);
+    if (!candidates.length) candidates = list;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    lastMessage = picked;
+    return picked;
+  }
+
+  function currentStreak() {
+    if (!records.length) return 0;
+    const unique = [...new Set(records.map(r => r.date))].sort();
+    if (!unique.length) return 0;
+    let streak = 1;
+    for (let i = unique.length - 1; i > 0; i--) {
+      const curr = parseDate(unique[i]);
+      const prev = parseDate(unique[i - 1]);
+      const diff = Math.round((curr - prev) / 86400000);
+      if (diff === 1) streak++;
+      else break;
+    }
+    return streak;
+  }
+
+  function getCelebrationMessage(record) {
+    const group = getPaymentInfo(record.date);
+    const groupRecords = records.filter(r => getPaymentInfo(r.date).key === group.key);
+    const total = groupRecords.reduce((sum, r) => sum + r.amount, 0);
+    const streak = currentStreak();
+
+    if (record.km >= 201) {
+      return "🚀 Más de 200 km. Hoy la rompiste, maravilla.";
+    }
+
+    if (streak >= 5) {
+      return `🔥 ${streak} días seguidos, máquina. La constancia está haciendo lo suyo.`;
+    }
+
+    if (total >= 1000000) {
+      return "🤑 Pasaste el millón en esta quincena. Qué máquina.";
+    }
+
+    if (total >= 500000) {
+      return "💰 Medio palo acumulado. Mirá cómo suma, maravilla.";
+    }
+
+    // Premio ultra raro: aproximadamente 1% de probabilidad.
+    if (Math.random() < 0.01) {
+      return SPECIAL_REWARD_MESSAGE;
+    }
+
+    // 1 de cada 4 mensajes normales será una cita estoica.
+    return Math.random() < 0.25 ? randomFrom(STOIC_MESSAGES) : randomFrom(CHAMBA_MESSAGES);
+  }
+
+  function showCelebration(message) {
+    const box = document.querySelector("#celebration");
+    if (!box) return;
+    box.textContent = message;
+    box.classList.remove("hidden");
+    box.classList.remove("celebration-pop");
+    void box.offsetWidth;
+    box.classList.add("celebration-pop");
+
+    clearTimeout(showCelebration.timer);
+    showCelebration.timer = setTimeout(() => {
+      box.classList.add("hidden");
+    }, 6500);
+  }
+
   function loadJSON(key, fallback) {
     try {
       const value = localStorage.getItem(key);
@@ -308,6 +414,8 @@
       return;
     }
 
+    let savedRecord = null;
+
     if (id) {
       const existing = records.find(r => r.id === id);
       if (existing) {
@@ -317,12 +425,13 @@
       }
       $("#formMessage").textContent = "Cambios guardados.";
     } else {
-      records.push({
+      savedRecord = {
         id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
         date,
         km,
         amount: bracket.amount
-      });
+      };
+      records.push(savedRecord);
       $("#formMessage").textContent = "Día guardado.";
     }
 
@@ -333,6 +442,10 @@
     const msg = $("#formMessage").textContent;
     resetForm();
     $("#formMessage").textContent = msg;
+
+    if (savedRecord) {
+      showCelebration(getCelebrationMessage(savedRecord));
+    }
   });
 
   $("#saveRatesBtn").addEventListener("click", () => {
