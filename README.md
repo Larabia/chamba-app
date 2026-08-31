@@ -14,8 +14,8 @@ Tarifas vigentes desde 01/08/2026:
 
 Cobros:
 
-- Trabajo del 1 al 15 → se cobra del 20 al 25 del mismo mes.
-- Trabajo del 16 al último día → se cobra del 1 al 5 del mes siguiente.
+- Trabajo del 1 al 15 de un mes → se cobra del 5 al 10 del mes siguiente.
+- Trabajo del 16 al último día de un mes → se cobra del 20 al 25 del mes siguiente.
 
 ## Publicar en GitHub Pages
 

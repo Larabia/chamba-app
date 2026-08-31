@@ -182,22 +182,24 @@
     const y = d.getUTCFullYear();
     const m = d.getUTCMonth();
     const day = d.getUTCDate();
+    const next = new Date(Date.UTC(y, m + 1, 1));
+    const nextYear = next.getUTCFullYear();
+    const nextMonth = next.getUTCMonth();
 
     if (day <= 15) {
       return {
         key: `${y}-${String(m + 1).padStart(2, "0")}-H1`,
         workLabel: `1 al 15 de ${monthName(m)} de ${y}`,
-        payLabel: `20 al 25 de ${monthName(m)} de ${y}`,
-        sortDate: `${y}-${String(m + 1).padStart(2, "0")}-20`
+        payLabel: `5 al 10 de ${monthName(nextMonth)} de ${nextYear}`,
+        sortDate: `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-05`
       };
     }
 
-    const next = new Date(Date.UTC(y, m + 1, 1));
     return {
       key: `${y}-${String(m + 1).padStart(2, "0")}-H2`,
       workLabel: `16 al ${new Date(Date.UTC(y, m + 1, 0)).getUTCDate()} de ${monthName(m)} de ${y}`,
-      payLabel: `1 al 5 de ${monthName(next.getUTCMonth())} de ${next.getUTCFullYear()}`,
-      sortDate: isoDate(next)
+      payLabel: `20 al 25 de ${monthName(nextMonth)} de ${nextYear}`,
+      sortDate: `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-20`
     };
   }
 
